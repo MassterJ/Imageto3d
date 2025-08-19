@@ -1,0 +1,55 @@
+{
+  "name": "photo-to-3d-generator",
+  "version": "1.0.0",
+  "description": "Application web progressive pour créer des modèles 3D à partir de photos",
+  "main": "index.html",
+  "scripts": {
+    "start": "python -m http.server 8000",
+    "serve": "npx serve .",
+    "build": "echo 'Build completed - files ready for deployment'",
+    "deploy": "npm run build && ./build-scripts/deploy.sh",
+    "android": "./build-scripts/build-android.sh",
+    "test": "echo 'No tests specified yet'",
+    "lint": "eslint js/*.js",
+    "format": "prettier --write '**/*.{html,css,js,json,md}'"
+  },
+  "keywords": [
+    "3d",
+    "photo",
+    "photogrammetry",
+    "threejs",
+    "pwa",
+    "mobile",
+    "android",
+    "reconstruction",
+    "computer-vision"
+  ],
+  "author": "Votre Nom <votre.email@example.com>",
+  "license": "MIT",
+  "homepage": "https://votre-username.github.io/photo-to-3d/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/votre-username/photo-to-3d.git"
+  },
+  "bugs": {
+    "url": "https://github.com/votre-username/photo-to-3d/issues"
+  },
+  "devDependencies": {
+    "eslint": "^8.0.0",
+    "prettier": "^2.0.0",
+    "serve": "^14.0.0"
+  },
+  "dependencies": {
+    "three": "^0.150.0"
+  },
+  "engines": {
+    "node": ">=14.0.0",
+    "npm": ">=6.0.0"
+  },
+  "browserslist": [
+    "> 1%",
+    "last 2 versions",
+    "not dead",
+    "not ie 11"
+  ]
+}

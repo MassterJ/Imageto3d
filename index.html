@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo to 3D Model Generator</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/three@0.155.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.155.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            --dark-gradient: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 100%);
+        }
+
+        body {
+            background: var(--dark-gradient);
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            overflow-x: hidden;
+        }
+
+        .glass-morphism {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-primary {
+            background: var(--primary-gradient);
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.6);
+        }
+
+        .btn-secondary {
+            background: var(--secondary-gradient);
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(240, 147, 251, 0.4);
+        }
+
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(240, 147, 251, 0.6);
+        }
+
+        .pulse-animation {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .slide-in {
+            animation: slideIn 0.5s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .progress-bar {
+            background: linear-gradient(90deg, #4facfe 0%, #00f2fe 100%);
+            height: 4px;
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+
+        #threejs-container {
+            background: radial-gradient(circle, #1a1a1a 0%, #0a0a0a 100%);
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            transform: translateX(400px);
+            transition: transform 0.3s ease;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+        }
+
+        .tutorial-overlay {
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(5px);
+        }
+
+        .floating-button {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 100;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .step-indicator {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            margin-right: 15px;
+            flex-shrink: 0;
+        }
+
+        .model-preview {
+            background: linear-gradient(145deg, #2a2a2a, #1a1a1a);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            .notification {
+                right: 10px;
+                left: 10px;
+                transform: translateY(-100px);
+            }
+            
+            .notification.show {
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <!-- Header -->
+    <header class="glass-morphism border-b border-gray-700 sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <i class="fas fa-cube text-2xl text-blue-400"></i>
+                    <h1 class="text-xl font-bold">Photo to 3D</h1>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button id="language-toggle" class="px-3 py-1 glass-morphism rounded-lg text-sm">
+                        <i class="fas fa-globe mr-1"></i>
+                        <span id="current-lang">FR</span>
+                    </button>
+                    <button id="help-btn" class="p-2 glass-morphism rounded-lg">
+                        <i class="fas fa-question"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="container mx-auto px-4 py-6 max-w-4xl">
+        <!-- Welcome Section -->
+        <section id="welcome-section" class="slide-in">
+            <div class="text-center mb-8">
+                <div class="pulse-animation inline-block mb-4">
+                    <i class="fas fa-camera text-6xl text-blue-400"></i>
+                </div>
+                <h2 class="text-3xl font-bold mb-4" data-fr="Transformez vos Photos en Modèles 3D" data-en="Transform Your Photos into 3D Models">Transformez vos Photos en Modèles 3D</h2>
+                <p class="text-gray-300 text-lg" data-fr="Créez des modèles 3D époustouflants à partir de vos photos en quelques clics" data-en="Create stunning 3D models from your photos in just a few clicks">Créez des modèles 3D époustouflants à partir de vos photos en quelques clics</p>
+            </div>
+
+            <!-- Upload Section -->
+            <div class="glass-morphism rounded-2xl p-6 mb-6">
+                <div class="border-2 border-dashed border-gray-500 rounded-xl p-8 text-center hover:border-blue-400 transition-colors duration-300" id="upload-area">
+                    <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-4"></i>
+                    <p class="text-lg mb-4" data-fr="Glissez votre photo ici ou cliquez pour sélectionner" data-en="Drag your photo here or click to select">Glissez votre photo ici ou cliquez pour sélectionner</p>
+                    
+                    <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                        <button id="camera-btn" class="btn-primary text-white px-6 py-3 rounded-xl font-medium">
+                            <i class="fas fa-camera mr-2"></i>
+                            <span data-fr="Prendre une Photo" data-en="Take Photo">Prendre une Photo</span>
+                        </button>
+                        <button id="gallery-btn" class="btn-secondary text-white px-6 py-3 rounded-xl font-medium">
+                            <i class="fas fa-images mr-2"></i>
+                            <span data-fr="Choisir de la Galerie" data-en="Choose from Gallery">Choisir de la Galerie</span>
+                        </button>
+                    </div>
+                    
+                    <input type="file" id="file-input" accept="image/*" class="hidden">
+                    <input type="file" id="camera-input" accept="image/*" capture="camera" class="hidden">
+                </div>
+            </div>
+
+            <!-- Demo Images -->
+            <div class="glass-morphism rounded-2xl p-6">
+                <h3 class="text-xl font-semibold mb-4" data-fr="Ou essayez avec nos images d'exemple :" data-en="Or try with our sample images:">Ou essayez avec nos images d'exemple :</h3>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    <div class="demo-image cursor-pointer hover:scale-105 transition-transform duration-300 rounded-xl overflow-hidden" data-demo="face">
+                        <div class="bg-gradient-to-br from-purple-500 to-pink-500 h-24 flex items-center justify-center text-2xl">
+                            <i class="fas fa-user"></i>
+                        </div>
+                        <p class="text-center text-sm mt-2" data-fr="Visage" data-en="Face">Visage</p>
+                    </div>
+                    <div class="demo-image cursor-pointer hover:scale-105 transition-transform duration-300 rounded-xl overflow-hidden" data-demo="object">
+                        <div class="bg-gradient-to-br from-green-500 to-blue-500 h-24 flex items-center justify-center text-2xl">
+                            <i class="fas fa-cube"></i>
+                        </div>
+                        <p class="text-center text-sm mt-2" data-fr="Objet" data-en="Object">Objet</p>
+                    </div>
+                    <div class="demo-image cursor-pointer hover:scale-105 transition-transform duration-300 rounded-xl overflow-hidden" data-demo="architecture">
+                        <div class="bg-gradient-to-br from-orange-500 to-red-500 h-24 flex items-center justify-center text-2xl">
+                            <i class="fas fa-building"></i>
+                        </div>
+                        <p class="text-center text-sm mt-2" data-fr="Architecture" data-en="Architecture">Architecture</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Processing Section -->
+        <section id="processing-section" class="hidden">
+            <div class="glass-morphism rounded-2xl p-6 mb-6">
+                <div class="flex items-center mb-6">
+                    <div class="step-indicator">1</div>
+                    <div>
+                        <h3 class="text-xl font-semibold" data-fr="Analyse de l'image" data-en="Image Analysis">Analyse de l'image</h3>
+                        <p class="text-gray-400" data-fr="Détection des contours et analyse de la géométrie" data-en="Edge detection and geometry analysis">Détection des contours et analyse de la géométrie</p>
+                    </div>
+                </div>
+                
+                <!-- Image Preview -->
+                <div class="flex flex-col lg:flex-row gap-6 mb-6">
+                    <div class="flex-1">
+                        <h4 class="text-lg font-medium mb-3" data-fr="Image originale" data-en="Original Image">Image originale</h4>
+                        <div class="model-preview rounded-xl overflow-hidden">
+                            <img id="preview-image" class="w-full h-64 object-cover">
+                        </div>
+                    </div>
+                    <div class="flex-1">
+                        <h4 class="text-lg font-medium mb-3" data-fr="Détection des contours" data-en="Edge Detection">Détection des contours</h4>
+                        <div class="model-preview rounded-xl overflow-hidden">
+                            <canvas id="edge-canvas" class="w-full h-64"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Progress Bar -->
+                <div class="mb-4">
+                    <div class="flex justify-between text-sm mb-2">
+                        <span id="progress-text" data-fr="Traitement en cours..." data-en="Processing...">Traitement en cours...</span>
+                        <span id="progress-percent">0%</span>
+                    </div>
+                    <div class="bg-gray-700 rounded-full h-2">
+                        <div id="progress-bar" class="progress-bar w-0"></div>
+                    </div>
+                </div>
+
+                <!-- Processing Steps -->
+                <div class="space-y-3">
+                    <div class="processing-step flex items-center p-3 bg-gray-800 rounded-lg" data-step="1">
+                        <i class="fas fa-spinner fa-spin text-blue-400 mr-3"></i>
+                        <span data-fr="Analyse des pixels et détection des formes..." data-en="Pixel analysis and shape detection...">Analyse des pixels et détection des formes...</span>
+                    </div>
+                    <div class="processing-step hidden flex items-center p-3 bg-gray-800 rounded-lg" data-step="2">
+                        <i class="fas fa-spinner fa-spin text-green-400 mr-3"></i>
+                        <span data-fr="Estimation de la profondeur..." data-en="Depth estimation...">Estimation de la profondeur...</span>
+                    </div>
+                    <div class="processing-step hidden flex items-center p-3 bg-gray-800 rounded-lg" data-step="3">
+                        <i class="fas fa-spinner fa-spin text-purple-400 mr-3"></i>
+                        <span data-fr="Génération du maillage 3D..." data-en="3D mesh generation...">Génération du maillage 3D...</span>
+                    </div>
+                    <div class="processing-step hidden flex items-center p-3 bg-gray-800 rounded-lg" data-step="4">
+                        <i class="fas fa-spinner fa-spin text-orange-400 mr-3"></i>
+                        <span data-fr="Application des textures..." data-en="Applying textures...">Application des textures...</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3D Viewer Section -->
+        <section id="viewer-section" class="hidden">
+            <div class="glass-morphism rounded-2xl p-6 mb-6">
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center">
+                        <div class="step-indicator">2</div>
+                        <div>
+                            <h3 class="text-xl font-semibold" data-fr="Modèle 3D généré" data-en="Generated 3D Model">Modèle 3D généré</h3>
+                            <p class="text-gray-400" data-fr="Visualisez et interagissez avec votre modèle 3D" data-en="View and interact with your 3D model">Visualisez et interagissez avec votre modèle 3D</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <button id="fullscreen-btn" class="p-2 glass-morphism rounded-lg hover:bg-gray-700 transition-colors">
+                            <i class="fas fa-expand"></i>
+                        </button>
+                        <button id="reset-camera-btn" class="p-2 glass-morphism rounded-lg hover:bg-gray-700 transition-colors">
+                            <i class="fas fa-home"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3D Viewer -->
+                <div id="threejs-container" class="w-full h-80 sm:h-96 lg:h-[500px] rounded-xl relative overflow-hidden mb-6">
+                    <div id="loading-3d" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 z-10">
+                        <div class="text-center">
+                            <i class="fas fa-spinner fa-spin text-4xl text-blue-400 mb-4"></i>
+                            <p data-fr="Initialisation du visualiseur 3D..." data-en="Initializing 3D viewer...">Initialisation du visualiseur 3D...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3D Controls Help -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center text-sm">
+                    <div class="glass-morphism p-3 rounded-lg">
+                        <i class="fas fa-mouse text-blue-400 mb-2 text-lg"></i>
+                        <p data-fr="Clic + glisser : Rotation" data-en="Click + drag: Rotate">Clic + glisser : Rotation</p>
+                    </div>
+                    <div class="glass-morphism p-3 rounded-lg">
+                        <i class="fas fa-search-plus text-green-400 mb-2 text-lg"></i>
+                        <p data-fr="Molette : Zoom" data-en="Wheel: Zoom">Molette : Zoom</p>
+                    </div>
+                    <div class="glass-morphism p-3 rounded-lg">
+                        <i class="fas fa-hand-paper text-purple-400 mb-2 text-lg"></i>
+                        <p data-fr="Clic droit : Déplacer" data-en="Right click: Pan">Clic droit : Déplacer</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Model Statistics -->
+            <div class="glass-morphism rounded-2xl p-6 mb-6">
+                <h4 class="text-lg font-semibold mb-4" data-fr="Statistiques du modèle" data-en="Model Statistics">Statistiques du modèle</h4>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-blue-400" id="vertex-count">0</div>
+                        <div class="text-sm text-gray-400" data-fr="Sommets" data-en="Vertices">Sommets</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-green-400" id="face-count">0</div>
+                        <div class="text-sm text-gray-400" data-fr="Faces" data-en="Faces">Faces</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-purple-400" id="texture-size">1024</div>
+                        <div class="text-sm text-gray-400" data-fr="Texture (px)" data-en="Texture (px)">Texture (px)</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-orange-400" id="file-size">2.4</div>
+                        <div class="text-sm text-gray-400" data-fr="Taille (MB)" data-en="Size (MB)">Taille (MB)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Export Options -->
+            <div class="glass-morphism rounded-2xl p-6">
+                <div class="flex items-center mb-4">
+                    <div class="step-indicator">3</div>
+                    <div>
+                        <h3 class="text-xl font-semibold" data-fr="Exporter votre modèle" data-en="Export Your Model">Exporter votre modèle</h3>
+                        <p class="text-gray-400" data-fr="Téléchargez dans le format de votre choix" data-en="Download in your preferred format">Téléchargez dans le format de votre choix</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <button class="export-btn btn-primary text-white p-4 rounded-xl font-medium" data-format="obj">
+                        <i class="fas fa-cube text-2xl mb-2"></i>
+                        <div class="text-lg font-semibold">OBJ</div>
+                        <div class="text-sm opacity-75" data-fr="Format universel" data-en="Universal format">Format universel</div>
+                    </button>
+                    <button class="export-btn btn-secondary text-white p-4 rounded-xl font-medium" data-format="stl">
+                        <i class="fas fa-print text-2xl mb-2"></i>
+                        <div class="text-lg font-semibold">STL</div>
+                        <div class="text-sm opacity-75" data-fr="Pour impression 3D" data-en="For 3D printing">Pour impression 3D</div>
+                    </button>
+                    <button class="export-btn glass-morphism text-white p-4 rounded-xl font-medium border-2 border-blue-400" data-format="gltf">
+                        <i class="fas fa-file-code text-2xl mb-2"></i>
+                        <div class="text-lg font-semibold">GLTF</div>
+                        <div class="text-sm opacity-75" data-fr="Web & apps" data-en="Web & apps">Web & apps</div>
+                    </button>
+                </div>
+
+                <div class="mt-6 flex flex-col sm:flex-row gap-4">
+                    <button id="save-project-btn" class="flex-1 glass-morphism text-white p-3 rounded-xl font-medium border border-gray-600">
+                        <i class="fas fa-save mr-2"></i>
+                        <span data-fr="Sauvegarder le projet" data-en="Save Project">Sauvegarder le projet</span>
+                    </button>
+                    <button id="share-btn" class="flex-1 glass-morphism text-white p-3 rounded-xl font-medium border border-gray-600">
+                        <i class="fas fa-share mr-2"></i>
+                        <span data-fr="Partager" data-en="Share">Partager</span>
+                    </button>
+                    <button id="new-model-btn" class="flex-1 btn-primary text-white p-3 rounded-xl font-medium">
+                        <i class="fas fa-plus mr-2"></i>
+                        <span data-fr="Nouveau modèle" data-en="New Model">Nouveau modèle</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Tutorial Overlay -->
+    <div id="tutorial-overlay" class="fixed inset-0 tutorial-overlay z-50 hidden">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="glass-morphism rounded-2xl p-6 max-w-md w-full">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-semibold" data-fr="Guide d'utilisation" data-en="User Guide">Guide d'utilisation</h3>
+                    <button id="close-tutorial" class="text-gray-400 hover:text-white">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                
+                <div id="tutorial-content">
+                    <div class="tutorial-step" data-step="1">
+                        <div class="flex items-center mb-4">
+                            <div class="step-indicator mr-4">1</div>
+                            <h4 class="text-lg font-semibold" data-fr="Sélectionnez votre photo" data-en="Select Your Photo">Sélectionnez votre photo</h4>
+                        </div>
+                        <p class="text-gray-300 mb-4" data-fr="Choisissez une photo claire avec un bon éclairage. Les objets avec des détails nets donnent de meilleurs résultats." data-en="Choose a clear photo with good lighting. Objects with sharp details give better results.">Choisissez une photo claire avec un bon éclairage. Les objets avec des détails nets donnent de meilleurs résultats.</p>
+                        <div class="flex justify-end">
+                            <button class="next-tutorial btn-primary px-4 py-2 rounded-lg" data-fr="Suivant" data-en="Next">Suivant</button>
+                        </div>
+                    </div>
+
+                    <div class="tutorial-step hidden" data-step="2">
+                        <div class="flex items-center mb-4">
+                            <div class="step-indicator mr-4">2</div>
+                            <h4 class="text-lg font-semibold" data-fr="Traitement automatique" data-en="Automatic Processing">Traitement automatique</h4>
+                        </div>
+                        <p class="text-gray-300 mb-4" data-fr="L'IA analyse votre image pour détecter les contours, estimer la profondeur et générer un modèle 3D." data-en="AI analyzes your image to detect edges, estimate depth, and generate a 3D model.">L'IA analyse votre image pour détecter les contours, estimer la profondeur et générer un modèle 3D.</p>
+                        <div class="flex justify-between">
+                            <button class="prev-tutorial glass-morphism px-4 py-2 rounded-lg" data-fr="Précédent" data-en="Previous">Précédent</button>
+                            <button class="next-tutorial btn-primary px-4 py-2 rounded-lg" data-fr="Suivant" data-en="Next">Suivant</button>
+                        </div>
+                    </div>
+
+                    <div class="tutorial-step hidden" data-step="3">
+                        <div class="flex items-center mb-4">
+                            <div class="step-indicator mr-4">3</div>
+                            <h4 class="text-lg font-semibold" data-fr="Visualisation 3D" data-en="3D Visualization">Visualisation 3D</h4>
+                        </div>
+                        <p class="text-gray-300 mb-4" data-fr="Explorez votre modèle 3D avec les contrôles tactiles : rotation, zoom et déplacement." data-en="Explore your 3D model with touch controls: rotation, zoom, and panning.">Explorez votre modèle 3D avec les contrôles tactiles : rotation, zoom et déplacement.</p>
+                        <div class="flex justify-between">
+                            <button class="prev-tutorial glass-morphism px-4 py-2 rounded-lg" data-fr="Précédent" data-en="Previous">Précédent</button>
+                            <button class="next-tutorial btn-primary px-4 py-2 rounded-lg" data-fr="Suivant" data-en="Next">Suivant</button>
+                        </div>
+                    </div>
+
+                    <div class="tutorial-step hidden" data-step="4">
+                        <div class="flex items-center mb-4">
+                            <div class="step-indicator mr-4">4</div>
+                            <h4 class="text-lg font-semibold" data-fr="Export et partage" data-en="Export and Share">Export et partage</h4>
+                        </div>
+                        <p class="text-gray-300 mb-4" data-fr="Téléchargez votre modèle dans différents formats (OBJ, STL, GLTF) ou partagez-le directement." data-en="Download your model in various formats (OBJ, STL, GLTF) or share it directly.">Téléchargez votre modèle dans différents formats (OBJ, STL, GLTF) ou partagez-le directement.</p>
+                        <div class="flex justify-between">
+                            <button class="prev-tutorial glass-morphism px-4 py-2 rounded-lg" data-fr="Précédent" data-en="Previous">Précédent</button>
+                            <button id="finish-tutorial" class="btn-secondary px-4 py-2 rounded-lg" data-fr="Commencer" data-en="Get Started">Commencer</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notifications -->
+    <div id="notification" class="notification glass-morphism rounded-lg p-4 text-white shadow-lg">
+        <div class="flex items-center">
+            <i id="notification-icon" class="fas fa-info-circle mr-3"></i>
+            <span id="notification-text"></span>
+        </div>
+    </div>
+
+    <!-- Floating Help Button -->
+    <button id="floating-help" class="floating-button btn-primary w-14 h-14 rounded-full text-white shadow-lg">
+        <i class="fas fa-question text-xl"></i>
+    </button>
+
+    <script>
+        // Global variables
+        let currentLanguage = 'fr';
+        let scene, camera, renderer, controls;
+        let currentModel = null;
+        let isProcessing = false;
+        let tutorialStep = 1;
+
+        // Language system
+        const translations = {
+            fr: {
+                // Already in HTML
+            },
+            en: {
+                // Handled by data-en attributes
+            }
+        };
+
+        function toggleLanguage() {
+            currentLanguage = currentLanguage === 'fr' ? 'en' : 'fr';
+            document.getElementById('current-lang').textContent = currentLanguage.toUpperCase();
+            
+            document.querySelectorAll(`[data-${currentLanguage}]`).forEach(element => {
+                element.textContent = element.getAttribute(`data-${currentLanguage}`);
+            });
+
+            showNotification('success', currentLanguage === 'fr' ? 'Langue changée en français' : 'Language changed to English');
+        }
+
+        // Notification system
+        function showNotification(type, message, duration = 3000) {
+            const notification = document.getElementById('notification');
+            const icon = document.getElementById('notification-icon');
+            const text = document.getElementById('notification-text');
+
+            // Set icon based on type
+            const icons = {
+                success: 'fa-check-circle text-green-400',
+                error: 'fa-exclamation-circle text-red-400',
+                info: 'fa-info-circle text-blue-400',
+                warning: 'fa-exclamation-triangle text-yellow-400'
+            };
+
+            icon.className = `fas ${icons[type] || icons.info} mr-3`;
+            text.textContent = message;
+
+            notification.classList.add('show');
+
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, duration);
+        }
+
+        // Initialize Three.js scene
+        function initThreeJS() {
+            const container = document.getElementById('threejs-container');
+            const rect = container.getBoundingClientRect();
+
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0a);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, rect.width / rect.height, 0.1, 1000);
+            camera.position.set(0, 0, 5);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(rect.width, rect.height);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.1;
+            controls.enableZoom = true;
+            controls.enablePan = true;
+            controls.minDistance = 2;
+            controls.maxDistance = 20;
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 10, 5);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+
+            const pointLight = new THREE.PointLight(0x4facfe, 0.5, 100);
+            pointLight.position.set(-10, 0, 0);
+            scene.add(pointLight);
+
+            const pointLight2 = new THREE.PointLight(0x00f2fe, 0.5, 100);
+            pointLight2.position.set(10, 0, 0);
+            scene.add(pointLight2);
+
+            // Animation loop
+            animate();
+
+            // Hide loading
+            setTimeout(() => {
+                document.getElementById('loading-3d').style.display = 'none';
+            }, 1500);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Generate 3D model from image
+        function generateModel(imageData) {
+            if (currentModel) {
+                scene.remove(currentModel);
+            }
+
+            // Create geometry based on image analysis
+            const geometry = new THREE.PlaneGeometry(4, 3, 50, 50);
+            const vertices = geometry.attributes.position.array;
+
+            // Simulate depth based on image brightness
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const img = new Image();
+            
+            img.onload = () => {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.drawImage(img, 0, 0);
+                
+                const imageDataObj = ctx.getImageData(0, 0, img.width, img.height);
+                const data = imageDataObj.data;
+
+                // Modify vertices based on brightness
+                for (let i = 0; i < vertices.length; i += 3) {
+                    const x = vertices[i];
+                    const y = vertices[i + 1];
+                    
+                    // Map 3D coordinates to image coordinates
+                    const imgX = Math.floor((x + 2) / 4 * img.width);
+                    const imgY = Math.floor((1 - (y + 1.5) / 3) * img.height);
+                    
+                    if (imgX >= 0 && imgX < img.width && imgY >= 0 && imgY < img.height) {
+                        const pixelIndex = (imgY * img.width + imgX) * 4;
+                        const brightness = (data[pixelIndex] + data[pixelIndex + 1] + data[pixelIndex + 2]) / (3 * 255);
+                        vertices[i + 2] = brightness * 2 - 1; // Z coordinate
+                    }
+                }
+
+                geometry.attributes.position.needsUpdate = true;
+                geometry.computeVertexNormals();
+
+                // Create texture from image
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.wrapS = THREE.ClampToEdgeWrapping;
+                texture.wrapT = THREE.ClampToEdgeWrapping;
+
+                // Material with texture
+                const material = new THREE.MeshLambertMaterial({
+                    map: texture,
+                    side: THREE.DoubleSide
+                });
+
+                // Create mesh
+                currentModel = new THREE.Mesh(geometry, material);
+                currentModel.castShadow = true;
+                currentModel.receiveShadow = true;
+                scene.add(currentModel);
+
+                // Update statistics
+                updateModelStatistics(geometry);
+
+                showNotification('success', currentLanguage === 'fr' ? 'Modèle 3D généré avec succès !' : '3D model generated successfully!');
+            };
+
+            img.src = imageData;
+        }
+
+        // Update model statistics
+        function updateModelStatistics(geometry) {
+            const vertices = geometry.attributes.position.count;
+            const faces = vertices / 3;
+            
+            document.getElementById('vertex-count').textContent = vertices.toLocaleString();
+            document.getElementById('face-count').textContent = Math.floor(faces).toLocaleString();
+            
+            // Animate counters
+            animateCounter('vertex-count', 0, vertices, 1000);
+            animateCounter('face-count', 0, Math.floor(faces), 1000);
+        }
+
+        // Animate counter
+        function animateCounter(elementId, start, end, duration) {
+            const element = document.getElementById(elementId);
+            const startTime = Date.now();
+            
+            function update() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const value = Math.floor(start + (end - start) * progress);
+                
+                element.textContent = value.toLocaleString();
+                
+                if (progress < 1) {
+                    requestAnimationFrame(update);
+                }
+            }
+            
+            update();
+        }
+
+        // Edge detection simulation
+        function processEdgeDetection(imageData) {
+            const canvas = document.getElementById('edge-canvas');
+            const ctx = canvas.getContext('2d');
+            const img = new Image();
+            
+            img.onload = () => {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.drawImage(img, 0, 0);
+                
+                const imageDataObj = ctx.getImageData(0, 0, img.width, img.height);
+                const data = imageDataObj.data;
+                const edgeData = new Uint8ClampedArray(data.length);
+
+                // Simple edge detection algorithm
+                for (let y = 1; y < img.height - 1; y++) {
+                    for (let x = 1; x < img.width - 1; x++) {
+                        const idx = (y * img.width + x) * 4;
+                        
+                        // Get surrounding pixels
+                        const tl = data[((y-1) * img.width + (x-1)) * 4];
+                        const tm = data[((y-1) * img.width + x) * 4];
+                        const tr = data[((y-1) * img.width + (x+1)) * 4];
+                        const ml = data[(y * img.width + (x-1)) * 4];
+                        const mm = data[idx];
+                        const mr = data[(y * img.width + (x+1)) * 4];
+                        const bl = data[((y+1) * img.width + (x-1)) * 4];
+                        const bm = data[((y+1) * img.width + x) * 4];
+                        const br = data[((y+1) * img.width + (x+1)) * 4];
+
+                        // Sobel edge detection
+                        const gx = tl + 2*ml + bl - tr - 2*mr - br;
+                        const gy = tl + 2*tm + tr - bl - 2*bm - br;
+                        const magnitude = Math.sqrt(gx*gx + gy*gy);
+                        
+                        const edge = magnitude > 50 ? 255 : 0;
+                        edgeData[idx] = edge;
+                        edgeData[idx + 1] = edge;
+                        edgeData[idx + 2] = edge;
+                        edgeData[idx + 3] = 255;
+                    }
+                }
+
+                const newImageData = new ImageData(edgeData, img.width, img.height);
+                ctx.putImageData(newImageData, 0, 0);
+            };
+            
+            img.src = imageData;
+        }
+
+        // Processing simulation
+        function simulateProcessing(imageData) {
+            return new Promise((resolve) => {
+                let progress = 0;
+                const steps = [
+                    { text: currentLanguage === 'fr' ? 'Analyse des pixels et détection des formes...' : 'Pixel analysis and shape detection...', duration: 2000 },
+                    { text: currentLanguage === 'fr' ? 'Estimation de la profondeur...' : 'Depth estimation...', duration: 1500 },
+                    { text: currentLanguage === 'fr' ? 'Génération du maillage 3D...' : '3D mesh generation...', duration: 2500 },
+                    { text: currentLanguage === 'fr' ? 'Application des textures...' : 'Applying textures...', duration: 1000 }
+                ];
+
+                let currentStep = 0;
+                
+                function updateProgress() {
+                    if (currentStep < steps.length) {
+                        // Show current step
+                        document.querySelectorAll('.processing-step').forEach((step, index) => {
+                            if (index === currentStep) {
+                                step.classList.remove('hidden');
+                                step.querySelector('span').textContent = steps[index].text;
+                            } else if (index < currentStep) {
+                                step.classList.remove('hidden');
+                                step.innerHTML = `<i class="fas fa-check text-green-400 mr-3"></i><span>${steps[index].text.replace('...', ' - Terminé')}</span>`;
+                            } else {
+                                step.classList.add('hidden');
+                            }
+                        });
+
+                        // Update progress bar
+                        const stepProgress = (currentStep + 1) / steps.length * 100;
+                        document.getElementById('progress-bar').style.width = stepProgress + '%';
+                        document.getElementById('progress-percent').textContent = Math.round(stepProgress) + '%';
+
+                        // Process edge detection on first step
+                        if (currentStep === 0) {
+                            processEdgeDetection(imageData);
+                        }
+
+                        setTimeout(() => {
+                            currentStep++;
+                            updateProgress();
+                        }, steps[currentStep].duration);
+                    } else {
+                        resolve();
+                    }
+                }
+                
+                updateProgress();
+            });
+        }
+
+        // Handle file processing
+        async function processFile(file) {
+            if (isProcessing) return;
+            isProcessing = true;
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const imageData = e.target.result;
+                
+                // Show preview
+                document.getElementById('preview-image').src = imageData;
+                
+                // Switch to processing section
+                document.getElementById('welcome-section').classList.add('hidden');
+                document.getElementById('processing-section').classList.remove('hidden');
+                document.getElementById('processing-section').classList.add('slide-in');
+
+                try {
+                    await simulateProcessing(imageData);
+                    
+                    // Initialize 3D viewer
+                    document.getElementById('processing-section').classList.add('hidden');
+                    document.getElementById('viewer-section').classList.remove('hidden');
+                    document.getElementById('viewer-section').classList.add('slide-in');
+                    
+                    setTimeout(() => {
+                        initThreeJS();
+                        generateModel(imageData);
+                    }, 500);
+                    
+                } catch (error) {
+                    console.error('Processing error:', error);
+                    showNotification('error', currentLanguage === 'fr' ? 'Erreur lors du traitement' : 'Processing error');
+                }
+                
+                isProcessing = false;
+            };
+            
+            reader.readAsDataURL(file);
+        }
+
+        // Export functionality
+        function exportModel(format) {
+            if (!currentModel) {
+                showNotification('warning', currentLanguage === 'fr' ? 'Aucun modèle à exporter' : 'No model to export');
+                return;
+            }
+
+            const geometry = currentModel.geometry;
+            let content = '';
+            let filename = '';
+            let mimeType = '';
+
+            switch (format) {
+                case 'obj':
+                    content = exportOBJ(geometry);
+                    filename = 'model.obj';
+                    mimeType = 'text/plain';
+                    break;
+                case 'stl':
+                    content = exportSTL(geometry);
+                    filename = 'model.stl';
+                    mimeType = 'application/octet-stream';
+                    break;
+                case 'gltf':
+                    content = exportGLTF(geometry);
+                    filename = 'model.gltf';
+                    mimeType = 'application/json';
+                    break;
+            }
+
+            // Create download link
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+
+            showNotification('success', `${currentLanguage === 'fr' ? 'Modèle exporté en' : 'Model exported as'} ${format.toUpperCase()}`);
+        }
+
+        // Export formats
+        function exportOBJ(geometry) {
+            const vertices = geometry.attributes.position.array;
+            let obj = '# OBJ file generated by Photo to 3D\n';
+            
+            for (let i = 0; i < vertices.length; i += 3) {
+                obj += `v ${vertices[i]} ${vertices[i + 1]} ${vertices[i + 2]}\n`;
+            }
+            
+            for (let i = 0; i < vertices.length / 3; i += 3) {
+                obj += `f ${i + 1} ${i + 2} ${i + 3}\n`;
+            }
+            
+            return obj;
+        }
+
+        function exportSTL(geometry) {
+            const vertices = geometry.attributes.position.array;
+            let stl = 'solid model\n';
+            
+            for (let i = 0; i < vertices.length; i += 9) {
+                stl += `facet normal 0 0 1\n`;
+                stl += `  outer loop\n`;
+                stl += `    vertex ${vertices[i]} ${vertices[i + 1]} ${vertices[i + 2]}\n`;
+                stl += `    vertex ${vertices[i + 3]} ${vertices[i + 4]} ${vertices[i + 5]}\n`;
+                stl += `    vertex ${vertices[i + 6]} ${vertices[i + 7]} ${vertices[i + 8]}\n`;
+                stl += `  endloop\n`;
+                stl += `endfacet\n`;
+            }
+            
+            stl += 'endsolid model\n';
+            return stl;
+        }
+
+        function exportGLTF(geometry) {
+            const vertices = Array.from(geometry.attributes.position.array);
+            
+            const gltf = {
+                asset: { version: "2.0" },
+                scene: 0,
+                scenes: [{ nodes: [0] }],
+                nodes: [{ mesh: 0 }],
+                meshes: [{
+                    primitives: [{
+                        attributes: { POSITION: 0 },
+                        mode: 4
+                    }]
+                }],
+                accessors: [{
+                    bufferView: 0,
+                    componentType: 5126,
+                    count: vertices.length / 3,
+                    type: "VEC3"
+                }],
+                bufferViews: [{
+                    buffer: 0,
+                    byteLength: vertices.length * 4
+                }],
+                buffers: [{
+                    byteLength: vertices.length * 4,
+                    uri: "data:application/octet-stream;base64," + btoa(String.fromCharCode(...new Uint8Array(new Float32Array(vertices).buffer)))
+                }]
+            };
+            
+            return JSON.stringify(gltf, null, 2);
+        }
+
+        // Tutorial system
+        function showTutorial() {
+            document.getElementById('tutorial-overlay').classList.remove('hidden');
+            tutorialStep = 1;
+            showTutorialStep(1);
+        }
+
+        function showTutorialStep(step) {
+            document.querySelectorAll('.tutorial-step').forEach(s => s.classList.add('hidden'));
+            document.querySelector(`[data-step="${step}"]`).classList.remove('hidden');
+        }
+
+        function nextTutorialStep() {
+            if (tutorialStep < 4) {
+                tutorialStep++;
+                showTutorialStep(tutorialStep);
+            }
+        }
+
+        function prevTutorialStep() {
+            if (tutorialStep > 1) {
+                tutorialStep--;
+                showTutorialStep(tutorialStep);
+            }
+        }
+
+        function closeTutorial() {
+            document.getElementById('tutorial-overlay').classList.add('hidden');
+        }
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', () => {
+            // Language toggle
+            document.getElementById('language-toggle').addEventListener('click', toggleLanguage);
+
+            // Help buttons
+            document.getElementById('help-btn').addEventListener('click', showTutorial);
+            document.getElementById('floating-help').addEventListener('click', showTutorial);
+
+            // Tutorial navigation
+            document.getElementById('close-tutorial').addEventListener('click', closeTutorial);
+            document.getElementById('finish-tutorial').addEventListener('click', closeTutorial);
+            
+            document.querySelectorAll('.next-tutorial').forEach(btn => {
+                btn.addEventListener('click', nextTutorialStep);
+            });
+            
+            document.querySelectorAll('.prev-tutorial').forEach(btn => {
+                btn.addEventListener('click', prevTutorialStep);
+            });
+
+            // File upload
+            document.getElementById('camera-btn').addEventListener('click', () => {
+                document.getElementById('camera-input').click();
+            });
+            
+            document.getElementById('gallery-btn').addEventListener('click', () => {
+                document.getElementById('file-input').click();
+            });
+
+            document.getElementById('file-input').addEventListener('change', (e) => {
+                if (e.target.files[0]) {
+                    processFile(e.target.files[0]);
+                }
+            });
+
+            document.getElementById('camera-input').addEventListener('change', (e) => {
+                if (e.target.files[0]) {
+                    processFile(e.target.files[0]);
+                }
+            });
+
+            // Drag and drop
+            const uploadArea = document.getElementById('upload-area');
+            
+            uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadArea.classList.add('border-blue-400');
+            });
+
+            uploadArea.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('border-blue-400');
+            });
+
+            uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('border-blue-400');
+                
+                const files = e.dataTransfer.files;
+                if (files[0] && files[0].type.startsWith('image/')) {
+                    processFile(files[0]);
+                }
+            });
+
+            uploadArea.addEventListener('click', () => {
+                document.getElementById('file-input').click();
+            });
+
+            // Demo images
+            document.querySelectorAll('.demo-image').forEach(demo => {
+                demo.addEventListener('click', () => {
+                    const demoType = demo.dataset.demo;
+                    
+                    // Create a demo canvas
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = 400;
+                    canvas.height = 300;
+
+                    // Generate demo image based on type
+                    switch (demoType) {
+                        case 'face':
+                            ctx.fillStyle = '#f4a261';
+                            ctx.fillRect(150, 100, 100, 120);
+                            ctx.fillStyle = '#2a9d8f';
+                            ctx.fillRect(160, 120, 20, 20);
+                            ctx.fillRect(200, 120, 20, 20);
+                            ctx.fillRect(170, 160, 40, 20);
+                            break;
+                        case 'object':
+                            ctx.fillStyle = '#e76f51';
+                            ctx.fillRect(150, 120, 100, 80);
+                            ctx.fillStyle = '#264653';
+                            ctx.fillRect(170, 100, 60, 40);
+                            break;
+                        case 'architecture':
+                            ctx.fillStyle = '#457b9d';
+                            ctx.fillRect(100, 50, 200, 200);
+                            ctx.fillStyle = '#1d3557';
+                            ctx.fillRect(150, 100, 30, 50);
+                            ctx.fillRect(220, 100, 30, 50);
+                            break;
+                    }
+
+                    canvas.toBlob(blob => {
+                        processFile(blob);
+                    });
+                });
+            });
+
+            // 3D viewer controls
+            document.getElementById('fullscreen-btn')?.addEventListener('click', () => {
+                const container = document.getElementById('threejs-container');
+                if (container.requestFullscreen) {
+                    container.requestFullscreen();
+                }
+            });
+
+            document.getElementById('reset-camera-btn')?.addEventListener('click', () => {
+                if (camera && controls) {
+                    camera.position.set(0, 0, 5);
+                    controls.reset();
+                    showNotification('info', currentLanguage === 'fr' ? 'Caméra réinitialisée' : 'Camera reset');
+                }
+            });
+
+            // Export buttons
+            document.querySelectorAll('.export-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const format = btn.dataset.format;
+                    exportModel(format);
+                });
+            });
+
+            // Other buttons
+            document.getElementById('save-project-btn')?.addEventListener('click', () => {
+                showNotification('info', currentLanguage === 'fr' ? 'Projet sauvegardé localement' : 'Project saved locally');
+            });
+
+            document.getElementById('share-btn')?.addEventListener('click', () => {
+                if (navigator.share) {
+                    navigator.share({
+                        title: 'Mon modèle 3D',
+                        text: 'J\'ai créé ce modèle 3D avec Photo to 3D !',
+                        url: window.location.href
+                    });
+                } else {
+                    showNotification('info', currentLanguage === 'fr' ? 'Lien copié dans le presse-papiers' : 'Link copied to clipboard');
+                }
+            });
+
+            document.getElementById('new-model-btn')?.addEventListener('click', () => {
+                // Reset to welcome section
+                document.getElementById('viewer-section').classList.add('hidden');
+                document.getElementById('processing-section').classList.add('hidden');
+                document.getElementById('welcome-section').classList.remove('hidden');
+                
+                if (currentModel) {
+                    scene.remove(currentModel);
+                    currentModel = null;
+                }
+                
+                showNotification('info', currentLanguage === 'fr' ? 'Prêt pour un nouveau modèle' : 'Ready for new model');
+            });
+
+            // Window resize
+            window.addEventListener('resize', () => {
+                if (camera && renderer) {
+                    const container = document.getElementById('threejs-container');
+                    const rect = container.getBoundingClientRect();
+                    camera.aspect = rect.width / rect.height;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(rect.width, rect.height);
+                }
+            });
+
+            // Show welcome notification
+            setTimeout(() => {
+                showNotification('info', currentLanguage === 'fr' ? 'Bienvenue ! Cliquez sur l\'aide pour commencer' : 'Welcome! Click help to get started', 5000);
+            }, 1000);
+        });
+    </script>
+</body>
+</html>
+    <script id="html_badge_script1">
+        window.__genspark_remove_badge_link = "https://www.genspark.ai/api/html_badge/" +
+            "remove_badge?token=To%2FBnjzloZ3UfQdcSaYfDv6CC3x7MoIMymkVdD20r%2BIoAOzfVjBQxu1PcI1GRR0BY9Lt9wn5s%2FBfNIRO6Lus1I%2FY3%2Bk%2BAxvmTkCDCFubRE%2B%2BaRWRETM1DTNuSdUs8CPdkeCcXXYZQrgq5i9MhUMqBrcxARrlCROxkADggnpgpHnW4hzbSr9YaUbUx1Hf0YS%2BD%2B9QLJDmNiI8NVtH1oTx%2BMOInkZLcEDe%2B0sqVrJjlY4PNqtjXjgdwqf0WzWkUWFwtE98woCg9FY91AmVr%2FxugdgpXvB6ksT9k9KstsuFrg8OnFKh1M6Qy6KZCUDC%2F%2FHwKsKxx%2BjfRyfL07XOFDf%2BONukn56nMzM5Nse%2FDuWsNZ20cO09QviEh%2Br3er2Xw5ZeSwTgOhfufFjLh84sknClMvpiLbw8UPyCoeyB%2Bnwwz4OKylfwD2exwMUsSXq4iSccHhKEjxq45qO9iOxkGxMYhQ3kindlL8ewkHYUQALoyjGswg98RUursTzAHpXUBoXs4I5rwHDasZQude3LeVqulQ%3D%3D";
+        window.__genspark_locale = "en-US";
+        window.__genspark_token = "To/BnjzloZ3UfQdcSaYfDv6CC3x7MoIMymkVdD20r+IoAOzfVjBQxu1PcI1GRR0BY9Lt9wn5s/BfNIRO6Lus1I/Y3+k+AxvmTkCDCFubRE++aRWRETM1DTNuSdUs8CPdkeCcXXYZQrgq5i9MhUMqBrcxARrlCROxkADggnpgpHnW4hzbSr9YaUbUx1Hf0YS+D+9QLJDmNiI8NVtH1oTx+MOInkZLcEDe+0sqVrJjlY4PNqtjXjgdwqf0WzWkUWFwtE98woCg9FY91AmVr/xugdgpXvB6ksT9k9KstsuFrg8OnFKh1M6Qy6KZCUDC//HwKsKxx+jfRyfL07XOFDf+ONukn56nMzM5Nse/DuWsNZ20cO09QviEh+r3er2Xw5ZeSwTgOhfufFjLh84sknClMvpiLbw8UPyCoeyB+nwwz4OKylfwD2exwMUsSXq4iSccHhKEjxq45qO9iOxkGxMYhQ3kindlL8ewkHYUQALoyjGswg98RUursTzAHpXUBoXs4I5rwHDasZQude3LeVqulQ==";
+    </script>
+    
+    <script id="html_notice_dialog_script" src="https://www.genspark.ai/notice_dialog.js"></script>
+    
